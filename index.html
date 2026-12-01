@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>経営レポート</title>
+<!-- 外に置いたとき（GitHub Pages）のホーム画面用。Apps Script の中では使われない -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="経営レポート">
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap">
+<style>
+  /* スマホ1列：ヘッダー → 濃紺のもうけカード → 12か月の棒グラフ → 税金の予測 */
+  :root {
+    --page: #eef1f6;        /* slate-100 寄り */
+    --card: #ffffff;
+    --ink: #0f172a;         /* slate-900 */
+    --ink-2: #1e293b;       /* slate-800 */
+    --text: #0f172a;
+    --sub: #64748b;         /* slate-500 */
+    --faint: #94a3b8;       /* slate-400 */
+    --line: #e2e8f0;        /* slate-200 */
+    --chip: #f1f5f9;        /* slate-100 */
+    --indigo: #4f46e5;
+    --indigo-2: #6366f1;
+    --indigo-soft: #eef2ff;
+    --good: #10b981;
+    --good-on-dark: #34d399;
+    --bad: #f43f5e;
+    --bad-on-dark: #fb7185;
+    --sales: #0ea5e9;       /* 売上の実績 */
+    --sales-text: #0369a1;
+    --fc: #f59e0b;          /* 予測（前期の同じ月） */
+    --fc-text: #b45309;
+    --font: "Inter", "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--page); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; font-size: 14px; line-height: 1.5; }
+  .num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  [hidden] { display: none !important; }
+
+  .shell { max-width: 460px; margin: 0 auto; min-height: 100vh; }
+  .pad { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+  /* ヘッダー */
+  .top { position: sticky; top: 0; z-index: 5; background: rgb(255 255 255 / .92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); padding-block: 14px 12px; }
+  .top-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--indigo); }
+  .title { margin: 2px 0 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+  .nb { white-space: nowrap; }
+  .status { flex: none; font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 10px; background: var(--chip); color: var(--sub); white-space: nowrap; }
+
+  main { display: grid; gap: 14px; padding-block: 14px 28px; }
+
+  /* 切り替え */
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--chip); border-radius: 14px; }
+  .seg button { font: inherit; font-size: 15.5px; font-weight: 800; padding: 11px 6px; border: 0; border-radius: 10px; background: transparent; color: var(--sub); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--indigo); color: #fff; box-shadow: 0 1px 3px rgb(79 70 229 / .3); }
+  .seg button:focus-visible, .mini button:focus-visible { outline: 2px solid var(--indigo-2); outline-offset: 2px; }
+
+  /* もうけ（濃紺カード） */
+  .hero { background: var(--ink); color: #fff; border-radius: 26px; padding: 20px 18px 16px; display: grid; gap: 14px; box-shadow: 0 10px 30px rgb(15 23 42 / .18); }
+  .hero-head { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .tag { font-size: 12.5px; font-weight: 800; padding: 3px 8px; border-radius: 7px; }
+  .tag.loss { background: rgb(244 63 94 / .18); color: var(--bad-on-dark); }
+  .tag.gain { background: rgb(16 185 129 / .18); color: var(--good-on-dark); }
+  .big { margin: 0; display: flex; align-items: baseline; gap: 6px; font-weight: 800; line-height: 1; }
+  .big .n { font-size: clamp(40px, 12.5vw, 64px); }
+  .big .sign { font-size: .5em; margin-right: 4px; vertical-align: .35em; }
+  .big .u { font-size: 19px; font-weight: 700; color: #94a3b8; }
+  .big.loss .n { color: var(--bad-on-dark); }
+  .big.gain .n { color: var(--good-on-dark); }
+  .delta { justify-self: start; margin: 0; font-size: 15px; font-weight: 800; padding: 6px 13px; border-radius: 999px; background: rgb(255 255 255 / .08); color: #e2e8f0; }
+  .delta.good { background: rgb(16 185 129 / .16); color: var(--good-on-dark); }
+  .delta.bad { background: rgb(244 63 94 / .16); color: var(--bad-on-dark); }
+  /* 損益計算書の順：売上 → 原価 → 粗利 → 経費 → 当期利益 */
+  .rows { display: grid; background: rgb(30 41 59 / .6); border-radius: 18px; padding: 2px 14px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 0; border-bottom: 1px solid rgb(255 255 255 / .07); }
+  .row:last-child { border-bottom: 0; }
+  .row-k { margin: 0; font-size: 19px; font-weight: 800; color: #e2e8f0; }
+  .row-p { margin: 3px 0 0; font-size: 15px; font-weight: 600; color: #94a3b8; }
+  .row-v { margin: 0; font-size: 31px; font-weight: 800; color: #fff; line-height: 1.1; white-space: nowrap; }
+  .row-v .u { font-size: 14px; font-weight: 700; color: #94a3b8; margin-left: 3px; }
+  .row.sub .row-k { color: #fff; }
+  .row.sub .row-v { color: var(--good-on-dark); }
+  .profit { display: grid; gap: 10px; padding: 4px 14px 0; } /* 左右の端を上の行（売上など）とそろえる */
+  .profit-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .profit-row .big { flex: none; }
+  .profit .delta { justify-self: end; }
+
+  /* 白いカード */
+  .card { background: var(--card); border: 1px solid #f1f5f9; border-radius: 24px; padding: 16px; box-shadow: 0 1px 2px rgb(15 23 42 / .04); }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .card-title { margin: 0; font-size: 14px; font-weight: 800; }
+  .mini { display: inline-flex; gap: 2px; padding: 3px; background: var(--chip); border-radius: 12px; }
+  .mini button { font: inherit; font-size: 11.5px; font-weight: 700; padding: 5px 11px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); cursor: pointer; }
+  .mini button[aria-pressed="true"] { background: var(--indigo); color: #fff; }
+
+  /* 棒グラフ */
+  .chart { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 176px; }
+  .col { position: relative; display: grid; grid-template-rows: var(--pos) var(--neg); border: 0; padding: 0; background: none; cursor: pointer; border-radius: 10px; font: inherit; }
+  .col.sel { background: var(--indigo-soft); }
+  .col .up, .col .dn { position: relative; display: flex; justify-content: center; }
+  .col .up { align-items: flex-end; border-bottom: 1px solid var(--line); }
+  .col .dn { align-items: flex-start; }
+  .bar { width: 64%; max-width: 22px; min-height: 2px; border-radius: 6px 6px 2px 2px; }
+  .dn .bar { border-radius: 2px 2px 6px 6px; }
+  .val { position: absolute; left: 50%; transform: translateX(-50%); font-size: 9.5px; font-weight: 800; white-space: nowrap; }
+  .months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 6px; }
+  .months span { text-align: center; font-size: 10.5px; font-weight: 700; color: var(--sub); line-height: 1.2; }
+  .months span.sel { color: var(--text); }
+  .months i { display: block; font-style: normal; font-size: 8.5px; font-weight: 800; color: var(--fc-text); }
+  .pick { margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; background: #f8fafc; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--sub); font-weight: 700; }
+  .pick b { font-size: 17px; color: var(--text); font-weight: 800; }
+  .legend { display: flex; gap: 12px; margin: 10px 0 0; font-size: 10.5px; font-weight: 700; color: var(--sub); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+
+  /* 税金 */
+  .taxes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tax { border-radius: 18px; padding: 16px 14px; min-width: 0; }
+  .tax.vat { background: linear-gradient(135deg, var(--indigo), #4338ca); color: #fff; }
+  .tax.corp { background: var(--ink); color: #fff; }
+  .tax-k { margin: 0; font-size: 15px; font-weight: 800; color: rgb(255 255 255 / .85); }
+  .tax-v { margin: 6px 0 0; font-size: 38px; font-weight: 800; line-height: 1.05; }
+  .tax-v .u { font-size: 14px; font-weight: 700; margin-left: 3px; color: rgb(255 255 255 / .75); }
+  .tax-s { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / .75); }
+  .tax-title { font-size: 17px; }
+
+  .foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--faint); padding-inline: 4px; }
+  .linkbtn { font: inherit; padding: 0; border: 0; background: none; color: var(--faint); text-decoration: underline; cursor: pointer; }
+
+  /* ログイン・読み込み */
+  .gate { margin: 14vh auto 0; max-width: 380px; background: var(--card); border-radius: 26px; padding: 28px 22px; display: grid; gap: 18px; box-shadow: 0 10px 30px rgb(15 23 42 / .08); }
+  .gate h1 { margin: 0; font-size: 21px; font-weight: 800; }
+  .gate p { margin: 4px 0 0; color: var(--sub); font-size: 12.5px; }
+  .gate form { display: grid; gap: 12px; }
+  .gate label { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--sub); }
+  .gate input { font: inherit; font-size: 16px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 12px; background: #f8fafc; color: var(--text); }
+  .gate input:focus { outline: 2px solid var(--indigo-2); outline-offset: 1px; background: #fff; }
+  .gate button { font: inherit; font-size: 15px; font-weight: 800; padding: 13px; border: 0; border-radius: 12px; background: var(--ink); color: #fff; cursor: pointer; }
+  .gate button:disabled { opacity: .6; cursor: default; }
+  .err { margin: 0; min-height: 1.2em; color: var(--bad); font-size: 12.5px; font-weight: 700; }
+  .loading { margin: 30vh 0 0; text-align: center; color: var(--sub); font-weight: 700; }
+  .empty { text-align: center; color: var(--sub); }
+  .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<div class="shell pad" id="view-login" hidden>
+  <div class="gate">
+    <div>
+      <h1>経営レポート</h1>
+      <p>はじめに ID とパスワードを入れてください。この端末では次から入力は要りません。</p>
+    </div>
+    <form id="login-form" autocomplete="on">
+      <label for="login-id">ID<input id="login-id" name="username" autocomplete="username" required></label>
+      <label for="login-pw">パスワード<input id="login-pw" name="password" type="password" autocomplete="current-password" required></label>
+      <p class="err" id="login-err" role="alert"></p>
+      <button type="submit" id="login-btn">ひらく</button>
+    </form>
+  </div>
+</div>
+
+<div class="shell pad" id="view-loading">
+  <p class="loading" id="loading-msg">読み込んでいます…</p>
+</div>
+
+<div class="shell" id="view-app" hidden>
+  <header class="top pad">
+    <div class="top-row">
+      <div>
+        <p class="eyebrow num" id="period"></p>
+        <h1 class="title"><span id="company"></span> <span class="nb">経営レポート</span></h1>
+      </div>
+      <span class="status" id="status"></span>
+    </div>
+  </header>
+
+  <main class="pad">
+    <div class="card empty" id="empty" hidden>
+      <b>まだ締まった月がありません</b>
+      期のはじめの月の記帳が終わると表示されます。
+    </div>
+
+    <div id="content" style="display:grid;gap:14px">
+      <div class="seg" role="group" aria-label="表示する期間">
+        <button type="button" id="mode-forecast" aria-pressed="true">着地予測（12か月）</button>
+        <button type="button" id="mode-actual" aria-pressed="false"></button>
+      </div>
+
+      <section class="hero" aria-label="損益">
+        <div class="rows">
+          <div class="row"><div><p class="row-k">売上</p><p class="row-p num" id="p-sales"></p></div><p class="row-v num"><span id="v-sales"></span><span class="u">万円</span></p></div>
+          <div class="row"><div><p class="row-k">原価</p><p class="row-p num" id="p-cost"></p></div><p class="row-v num"><span id="v-cost"></span><span class="u">万円</span></p></div>
+          <div class="row sub"><div><p class="row-k">粗利</p><p class="row-p num" id="p-gross"></p></div><p class="row-v num"><span id="v-gross"></span><span class="u">万円</span></p></div>
+          <div class="row"><div><p class="row-k">経費</p><p class="row-p num" id="p-expense"></p></div><p class="row-v num"><span id="v-expense"></span><span class="u">万円</span></p></div>
+        </div>
+        <div class="profit">
+          <div class="profit-row">
+            <div>
+              <div class="hero-head"><span>当期利益</span><span class="tag" id="profit-tag"></span></div>
+              <p class="row-p num" id="p-profit"></p>
+            </div>
+            <p class="big num" id="profit-big"><span class="n" id="profit"></span><span class="u">万円</span></p>
+          </div>
+          <p class="delta num" id="profit-delta"></p>
+        </div>
+      </section>
+
+      <section class="card" aria-label="12か月の推移">
+        <div class="card-head">
+          <h2 class="card-title">12か月の推移</h2>
+          <div class="mini" role="group" aria-label="グラフの項目">
+            <button type="button" data-item="profit" aria-pressed="true">利益</button>
+            <button type="button" data-item="sales" aria-pressed="false">売上</button>
+          </div>
+        </div>
+        <div class="chart" id="chart" role="img" aria-label="月ごとの金額"></div>
+        <div class="months" id="months"></div>
+        <p class="pick num" id="pick"></p>
+        <p class="legend" id="legend"></p>
+      </section>
+
+      <section class="card" aria-label="税金の予測">
+        <div class="card-head"><h2 class="card-title tax-title">今期の税金（予測）</h2></div>
+        <div class="taxes">
+          <div class="tax vat">
+            <p class="tax-k">消費税</p>
+            <p class="tax-v num"><span id="vat"></span><span class="u">万円</span></p>
+            <p class="tax-s num" id="vat-sub"></p>
+          </div>
+          <div class="tax corp">
+            <p class="tax-k">法人税など</p>
+            <p class="tax-v num"><span id="corp"></span><span class="u">万円</span></p>
+            <p class="tax-s num" id="corp-sub"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="foot">
+      <span id="synced"></span>
+      <button type="button" class="linkbtn" id="logout">この端末をログアウト</button>
+    </div>
+  </main>
+</div>
+
+<script>
+var $ = function (id) { return document.getElementById(id); };
+
+// ───── ログインと合い鍵（この端末のブラウザに保存） ─────
+var TOKEN_KEY = 'lw_dashboard_token';
+var memToken = '';
+function getToken() { try { return localStorage.getItem(TOKEN_KEY) || memToken; } catch (e) { return memToken; } }
+function setToken(t) {
+  memToken = t || '';
+  try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) { /* 保存できない端末では毎回ログイン */ }
+}
+function show(view) {
+  ['login', 'loading', 'app'].forEach(function (v) { $('view-' + v).hidden = v !== view; });
+}
+// サーバー（Apps Script）への問い合わせ。
+// Apps Script の中で開いたときは google.script.run、外（GitHub Pages など）では config.js の LW_API_URL へ送る。
+function api(action, payload, onOk, onFail) {
+  if (window.google && google.script && google.script.run) {
+    var run = google.script.run.withSuccessHandler(onOk).withFailureHandler(onFail);
+    if (action === 'login') run.login(payload.id, payload.password);
+    else if (action === 'dashboard') run.getDashboard(payload.token);
+    else run.logout(payload.token);
+    return;
+  }
+  if (!window.LW_API_URL) { onFail(new Error('config.js に LW_API_URL がありません')); return; }
+  var body = { action: action };
+  Object.keys(payload).forEach(function (k) { body[k] = payload[k]; });
+  fetch(window.LW_API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // 事前確認なしで Apps Script に届く形
+    body: JSON.stringify(body),
+  })
+    .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+    .then(function (r) { if (r && r.reason === 'error') throw new Error('server error'); onOk(r); })
+    .catch(onFail);
+}
+
+function load() {
+  var tok = getToken();
+  if (!tok) { show('login'); return; }
+  show('loading');
+  api('dashboard', { token: tok }, function (r) {
+    if (r && r.ok) { show('app'); render(r.data); }
+    else { setToken(''); show('login'); }
+  }, function () {
+    $('loading-msg').textContent = '読み込めませんでした。時間をおいて開き直してください。';
+  });
+}
+$('login-form').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  var btn = $('login-btn');
+  btn.disabled = true;
+  $('login-err').textContent = '';
+  api('login', { id: $('login-id').value, password: $('login-pw').value }, function (r) {
+    btn.disabled = false;
+    if (r && r.ok) { setToken(r.token); $('login-pw').value = ''; load(); return; }
+    $('login-err').textContent = r && r.reason === 'locked'
+      ? '間違いが続いたため、15分ほどログインできません。'
+      : 'ID かパスワードがちがいます。';
+  }, function () {
+    btn.disabled = false;
+    $('login-err').textContent = 'つながりませんでした。もう一度お試しください。';
+  });
+});
+$('logout').addEventListener('click', function () {
+  var tok = getToken();
+  setToken('');
+  if (tok) api('logout', { token: tok }, function () {}, function () {});
+  show('login');
+});
+
+// ───── 表示 ─────
+// 万円：10万円以上は整数、未満は小数1桁。マイナスは ▲
+function man(v) {
+  var a = Math.abs(v) / 10000;
+  var s = a >= 10 ? Math.round(a).toLocaleString('ja-JP') : (Math.round(a * 10) / 10).toLocaleString('ja-JP', { maximumFractionDigits: 1 });
+  return (v < 0 ? '▲' : '') + s;
+}
+function yen(v) { return (v < 0 ? '▲' : '') + Math.abs(v).toLocaleString('ja-JP') + '円'; }
+
+var rendered = false;
+function render(D) {
+  if (rendered) return;
+  rendered = true;
+  var F = D && D.forecast;
+  $('company').textContent = (D && (D.shortName || D.companyName)) || '';
+  $('period').textContent = (D && D.periodLabel) || '';
+  if (D && D.syncedAt) {
+    var t = new Date(D.syncedAt);
+    $('synced').textContent = 'freee会計より自動取得 · ' + (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0') + ' 更新';
+  }
+  if (!F || !F.closedCount) {
+    $('empty').hidden = false;
+    $('content').hidden = true;
+    $('status').textContent = '記帳待ち';
+    return;
+  }
+  var last = F.lastClosedLabel;
+  $('status').textContent = last + 'まで確定';
+  $('mode-actual').textContent = last + 'まで（実績）';
+
+  // もうけカード：着地予測 ⇔ 締まった月までの実績
+  var mode = 'forecast';
+  var ITEMS = [
+    { key: 'sales', upIsGood: true },
+    { key: 'cost', upIsGood: false },
+    { key: 'gross', upIsGood: true },
+    { key: 'expense', upIsGood: false },
+  ];
+  function setTone(el, diff, upIsGood) {
+    el.classList.remove('good', 'bad');
+    if (Math.abs(diff) < 5000) return;
+    el.classList.add((upIsGood ? diff > 0 : diff < 0) ? 'good' : 'bad');
+  }
+  function drawHero() {
+    var cur = mode === 'forecast' ? F.landing : F.actual;
+    var prev = mode === 'forecast' ? F.prevFull : F.prevSame;
+    var p = cur.profit, pd = p - prev.profit;
+    var pe = $('profit');
+    pe.replaceChildren();
+    if (p < 0) { var sg = document.createElement('span'); sg.className = 'sign'; sg.textContent = '▲'; pe.appendChild(sg); }
+    pe.appendChild(document.createTextNode(man(Math.abs(p))));
+    $('profit-big').className = 'big num ' + (p < 0 ? 'loss' : 'gain');
+    var tag = $('profit-tag');
+    tag.textContent = p < 0 ? '赤字' : '黒字';
+    tag.className = 'tag ' + (p < 0 ? 'loss' : 'gain');
+    var d = $('profit-delta');
+    d.textContent = Math.abs(pd) < 5000 ? '前期とほぼ同じ' : '前期より ' + man(Math.abs(pd)) + '万円 ' + (pd > 0 ? '改善' : '悪化');
+    d.className = 'delta num';
+    setTone(d, pd, true);
+    // 前期：着地予測なら前期1年間、実績なら前期の期首から同じ月までの累計
+    ITEMS.concat([{ key: 'profit' }]).forEach(function (it) {
+      if (it.key !== 'profit') $('v-' + it.key).textContent = man(cur[it.key]);
+      $('p-' + it.key).textContent = '前期 ' + man(prev[it.key]) + '万円';
+    });
+  }
+  function setMode(m) {
+    mode = m;
+    $('mode-forecast').setAttribute('aria-pressed', String(m === 'forecast'));
+    $('mode-actual').setAttribute('aria-pressed', String(m === 'actual'));
+    drawHero();
+  }
+  $('mode-forecast').addEventListener('click', function () { setMode('forecast'); });
+  $('mode-actual').addEventListener('click', function () { setMode('actual'); });
+
+  // 12か月の棒グラフ（締まっていない月は前期の同じ月の数字＝予測、斜線）
+  var item = 'profit';
+  var pts = D.months.map(function (m) {
+    return { label: m.label, forecast: !m.closed, profit: m.closed ? m.profit : m.prev_profit, sales: m.closed ? m.sales : m.prev_sales };
+  });
+  var sel = F.closedCount - 1;
+  // 棒の色：予測はオレンジ。実績は 売上＝青、利益＝黒字は黒・赤字は赤
+  function colorFor(v, fc) {
+    if (fc) return 'var(--fc)';
+    if (item === 'sales') return 'var(--sales)';
+    return v < 0 ? 'var(--bad)' : 'var(--ink)';
+  }
+  function textColorFor(v, fc) {
+    if (fc) return 'var(--fc-text)';
+    if (item === 'sales') return 'var(--sales-text)';
+    return v < 0 ? 'var(--bad)' : 'var(--ink)';
+  }
+  function drawChart() {
+    var vals = pts.map(function (p) { return p[item] || 0; });
+    var maxPos = Math.max(0, Math.max.apply(null, vals));
+    var maxNeg = Math.max(0, -Math.min.apply(null, vals));
+    var span = (maxPos + maxNeg) || 1;
+    var posShare = maxPos / span;
+    var chart = $('chart'), months = $('months');
+    chart.replaceChildren();
+    months.replaceChildren();
+    pts.forEach(function (p, i) {
+      var v = p[item] || 0;
+      var col = document.createElement('button');
+      col.type = 'button';
+      col.className = 'col' + (i === sel ? ' sel' : '');
+      col.style.setProperty('--pos', (posShare * 100) + '%');
+      col.style.setProperty('--neg', ((1 - posShare) * 100) + '%');
+      col.setAttribute('aria-label', p.label + (p.forecast ? '（予測）' : '') + ' ' + yen(v));
+      var up = document.createElement('div'); up.className = 'up';
+      var dn = document.createElement('div'); dn.className = 'dn';
+      var bar = document.createElement('div');
+      bar.className = 'bar';
+      bar.style.background = colorFor(v, p.forecast);
+      var label = document.createElement('span');
+      label.className = 'val num';
+      label.textContent = man(v);
+      label.style.color = textColorFor(v, p.forecast);
+      if (v >= 0) {
+        var hp = maxPos ? (v / maxPos) * 84 : 0; // 上に数字の余白
+        bar.style.height = hp + '%';
+        label.style.bottom = 'calc(' + hp + '% + 3px)';
+        up.appendChild(bar); up.appendChild(label);
+      } else {
+        var hn = maxNeg ? (-v / maxNeg) * 84 : 0;
+        bar.style.height = hn + '%';
+        label.style.top = 'calc(' + hn + '% + 3px)';
+        dn.appendChild(bar); dn.appendChild(label);
+      }
+      col.appendChild(up); col.appendChild(dn);
+      col.addEventListener('click', function () { sel = i; drawChart(); });
+      chart.appendChild(col);
+
+      var m = document.createElement('span');
+      if (i === sel) m.className = 'sel';
+      m.textContent = p.label;
+      if (p.forecast) { var f = document.createElement('i'); f.textContent = '予測'; m.appendChild(f); }
+      months.appendChild(m);
+    });
+    var s = pts[sel];
+    var name = item === 'sales' ? '売上' : '利益';
+    var left = document.createElement('span');
+    left.textContent = s.label + (s.forecast ? '（予測）' : '') + ' の' + name;
+    var right = document.createElement('b');
+    right.textContent = man(s[item] || 0) + '万円';
+    right.style.color = textColorFor(s[item] || 0, s.forecast);
+    $('pick').replaceChildren(left, right);
+
+    var lg = $('legend');
+    lg.replaceChildren();
+    var add = function (color, text) {
+      var sp = document.createElement('span');
+      var i = document.createElement('i');
+      i.style.background = color;
+      sp.appendChild(i); sp.appendChild(document.createTextNode(text));
+      lg.appendChild(sp);
+    };
+    if (item === 'profit') { add('var(--ink)', '黒字'); add('var(--bad)', '赤字'); }
+    else add('var(--sales)', '売上');
+    add('var(--fc)', '予測（前期の同じ月）');
+  }
+  document.querySelectorAll('.mini button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      item = b.dataset.item;
+      document.querySelectorAll('.mini button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      drawChart();
+    });
+  });
+
+  // 税金の予測
+  var vat = F.consumptionTax, corp = F.corporateTax;
+  if (vat) {
+    $('vat').textContent = man(vat.annual);
+    $('vat-sub').textContent = vat.prev != null ? '前期 ' + man(vat.prev) + '万円' : '';
+  } else {
+    $('vat').textContent = '—';
+    $('vat-sub').textContent = '税込経理のため計算していません';
+  }
+  $('corp').textContent = man(corp.amount);
+  $('corp-sub').textContent = corp.perCapitaOnly ? '均等割のみ' : '着地の利益から計算';
+
+  drawHero();
+  drawChart();
+}
+
+load();
+</script>
+</body>
+</html>
