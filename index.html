@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Nami CFO">
 <!-- 版番号。公開用の一式を作るとき（tools/build-site.js）に中身の印へ置きかわる。'dev' のときは版の確認をしない -->
-<script>window.LW_BUILD = 'f9a3a113b61b';</script>
+<script>window.LW_BUILD = '731199e6779f';</script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -246,7 +246,7 @@
         <div class="card-head"><h2 class="card-title tax-title">今期の税金（予測）</h2></div>
         <div class="taxes">
           <div class="tax vat">
-            <p class="tax-k">消費税</p>
+            <p class="tax-k" id="vat-label">消費税</p>
             <p class="tax-v num"><span id="vat"></span><span class="u">万円</span></p>
             <p class="tax-s num" id="vat-sub"></p>
           </div>
@@ -358,7 +358,8 @@ function render(D) {
     $('synced').textContent = 'サンプルデータ（実在の数字ではありません）';
   } else if (D && D.syncedAt) {
     var t = new Date(D.syncedAt);
-    $('synced').textContent = 'freee会計より自動取得 · ' + (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0') + ' 更新';
+    var source = D.provider === 'mf' ? 'マネーフォワード クラウド会計' : 'freee会計';
+    $('synced').textContent = source + 'より自動取得 · ' + (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0') + ' 更新';
   }
   if (!F || !F.closedCount) {
     $('empty').hidden = false;
@@ -511,8 +512,11 @@ function render(D) {
   // 税金の予測
   var vat = F.consumptionTax, corp = F.corporateTax;
   if (vat) {
-    $('vat').textContent = man(vat.annual);
-    $('vat-sub').textContent = vat.prev != null ? '前期 ' + man(vat.prev) + '万円' : '';
+    // 仮払の方が多いときは、納める税ではなく戻ってくる見込み（還付）として出す
+    var refund = vat.annual < 0;
+    $('vat-label').textContent = refund ? '消費税（還付見込み）' : '消費税';
+    $('vat').textContent = man(Math.abs(vat.annual));
+    $('vat-sub').textContent = vat.prev == null ? '' : '前期 ' + (vat.prev < 0 ? '還付 ' : '') + man(Math.abs(vat.prev)) + '万円';
   } else {
     $('vat').textContent = '—';
     $('vat-sub').textContent = '税込経理のため計算していません';
