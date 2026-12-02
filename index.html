@@ -41,6 +41,7 @@
     --sales-text: #0369a1;
     --fc: #f59e0b;          /* 予測（前期の同じ月） */
     --fc-text: #b45309;
+    --brand: #3d5a7a;       /* アプリ名「Navi CFO」：ロゴの文字に合わせた、くすんだ紺 */
     --font: "Inter", "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
     color-scheme: light;
   }
@@ -59,6 +60,7 @@
   .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--indigo); }
   .title { margin: 2px 0 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
   .nb { white-space: nowrap; }
+  .brand { color: var(--brand); }
   .status { flex: none; font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 10px; background: var(--chip); color: var(--sub); white-space: nowrap; }
 
   main { display: grid; gap: 14px; padding-block: 14px 28px; }
@@ -161,7 +163,7 @@
 <div class="shell pad" id="view-login" hidden>
   <div class="gate">
     <div>
-      <h1>Navi CFO</h1>
+      <h1 class="brand">Navi CFO</h1>
       <p>はじめに ID とパスワードを入れてください。この端末では次から入力は要りません。</p>
     </div>
     <form id="login-form" autocomplete="on">
@@ -182,7 +184,7 @@
     <div class="top-row">
       <div>
         <p class="eyebrow num" id="period"></p>
-        <h1 class="title"><span id="company"></span> <span class="nb">Navi CFO</span></h1>
+        <h1 class="title"><span id="company"></span> <span class="nb brand">Navi CFO</span></h1>
       </div>
       <span class="status" id="status"></span>
     </div>
