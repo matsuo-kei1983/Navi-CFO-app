@@ -14,6 +14,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Nami CFO">
+<!-- 版番号。公開用の一式を作るとき（tools/build-site.js）に中身の印へ置きかわる。'dev' のときは版の確認をしない -->
+<script>window.LW_BUILD = 'ca36842d6101';</script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -514,7 +516,27 @@ function render(D) {
   drawChart();
 }
 
+// ───── 新しい版の確認（GitHub Pages に置いたときだけ） ─────
+// GitHub Pages はページを最大10分スマホに残すので、開いたとき・ホーム画面から戻ってきたときに
+// version.json だけを毎回取り直し、版番号が違えば新しい版を読み込み直す。
+// 同じ版への読み込み直しは1回まで（届くのが遅れても、くり返さない）。
+function checkForUpdate() {
+  if (!window.LW_BUILD || window.LW_BUILD === 'dev') return;
+  if (window.google && google.script && google.script.run) return;
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      if (!j || !j.v || j.v === window.LW_BUILD) return;
+      var key = 'lw_reloaded_for';
+      try { if (sessionStorage.getItem(key) === j.v) return; sessionStorage.setItem(key, j.v); } catch (e) { /* 保存できなくても1回は試す */ }
+      location.replace(location.pathname + '?v=' + encodeURIComponent(j.v) + location.hash);
+    })
+    .catch(function () { /* つながらないときは今の版のまま */ });
+}
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkForUpdate(); });
+
 load();
+checkForUpdate();
 </script>
 </body>
 </html>
