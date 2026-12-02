@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Nami CFO">
 <!-- 版番号。公開用の一式を作るとき（tools/build-site.js）に中身の印へ置きかわる。'dev' のときは版の確認をしない -->
-<script>window.LW_BUILD = 'ca36842d6101';</script>
+<script>window.LW_BUILD = 'f9a3a113b61b';</script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -63,6 +63,8 @@
   .title { margin: 2px 0 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
   .nb { white-space: nowrap; }
   .brand { color: var(--brand); }
+  .chips { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .demo-tag { font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 10px; background: #fef3c7; color: #b45309; white-space: nowrap; } /* 見込み客用デモのとき */
   .status { flex: none; font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 10px; background: var(--chip); color: var(--sub); white-space: nowrap; }
 
   main { display: grid; gap: 14px; padding-block: 14px 28px; }
@@ -188,7 +190,10 @@
         <p class="eyebrow num" id="period"></p>
         <h1 class="title"><span id="company"></span> <span class="nb brand">Nami CFO</span></h1>
       </div>
-      <span class="status" id="status"></span>
+      <div class="chips">
+        <span class="demo-tag" id="demo-tag" hidden>サンプル</span>
+        <span class="status" id="status"></span>
+      </div>
     </div>
   </header>
 
@@ -348,7 +353,10 @@ function render(D) {
   var F = D && D.forecast;
   $('company').textContent = (D && (D.shortName || D.companyName)) || '';
   $('period').textContent = (D && D.periodLabel) || '';
-  if (D && D.syncedAt) {
+  $('demo-tag').hidden = !(D && D.demo);
+  if (D && D.demo) {
+    $('synced').textContent = 'サンプルデータ（実在の数字ではありません）';
+  } else if (D && D.syncedAt) {
     var t = new Date(D.syncedAt);
     $('synced').textContent = 'freee会計より自動取得 · ' + (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0') + ' 更新';
   }
