@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Navi CFO">
 <!-- 版番号。公開用の一式を作るとき（tools/build-site.js）に中身の印へ置きかわる。'dev' のときは版の確認をしない -->
-<script>window.LW_BUILD = 'aabe47378b55';</script>
+<script>window.LW_BUILD = '981c42aecd33';</script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -58,12 +58,14 @@
 
   /* ヘッダー */
   .top { position: sticky; top: 0; z-index: 5; background: rgb(255 255 255 / .92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); padding-block: 14px 12px; }
-  .top-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
-  .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--indigo); }
-  .title { margin: 2px 0 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+  .top-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .app-name { margin: 0 0 -14px; position: relative; z-index: 1; pointer-events: none; text-align: center; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; } /* 社名（.title）と同じ大きさ。下の行（期間）をロゴの横まで上げる：期間の行の高さ16pxのうち14px分を重ね（社名がロゴにかからないよう少し空ける）、社名はロゴの下に来る */
+  .eyebrow { margin: 0; line-height: 16px; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--indigo); }
+  .who { flex: 1; min-width: 0; }
+  .title { margin: 2px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
   .nb { white-space: nowrap; }
   .brand { color: var(--brand); }
-  .chips { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .chips { flex: none; align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .demo-tag { font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 10px; background: #fef3c7; color: #b45309; white-space: nowrap; } /* 見込み客用デモのとき */
   .status { flex: none; font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 10px; background: var(--chip); color: var(--sub); white-space: nowrap; }
 
@@ -128,6 +130,7 @@
   .months span.sel { color: var(--text); }
   .months i { display: block; font-style: normal; font-size: 8.5px; font-weight: 800; color: var(--fc-text); }
   .pick { margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; background: #f8fafc; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--sub); font-weight: 700; }
+  .pick small { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 700; color: var(--faint); }
   .pick b { font-size: 17px; color: var(--text); font-weight: 800; }
   .legend { display: flex; gap: 12px; margin: 10px 0 0; font-size: 10.5px; font-weight: 700; color: var(--sub); }
   .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
@@ -185,10 +188,11 @@
 
 <div class="shell" id="view-app" hidden>
   <header class="top pad">
+    <p class="app-name brand">Navi CFO</p>
     <div class="top-row">
-      <div>
+      <div class="who">
         <p class="eyebrow num" id="period"></p>
-        <h1 class="title"><span id="company"></span> <span class="nb brand">Navi CFO</span></h1>
+        <h1 class="title" id="company"></h1>
       </div>
       <div class="chips">
         <span class="demo-tag" id="demo-tag" hidden>サンプル</span>
@@ -205,8 +209,8 @@
 
     <div id="content" style="display:grid;gap:14px">
       <div class="seg" role="group" aria-label="表示する期間">
-        <button type="button" id="mode-forecast" aria-pressed="true">着地予測（12か月）</button>
-        <button type="button" id="mode-actual" aria-pressed="false"></button>
+        <button type="button" id="mode-actual" aria-pressed="true"></button>
+        <button type="button" id="mode-forecast" aria-pressed="false">着地予測（12か月）</button>
       </div>
 
       <section class="hero" aria-label="損益">
@@ -232,8 +236,8 @@
         <div class="card-head">
           <h2 class="card-title">12か月の推移</h2>
           <div class="mini" role="group" aria-label="グラフの項目">
-            <button type="button" data-item="profit" aria-pressed="true">利益</button>
-            <button type="button" data-item="sales" aria-pressed="false">売上</button>
+            <button type="button" data-item="sales" aria-pressed="true">売上</button>
+            <button type="button" data-item="profit" aria-pressed="false">利益</button>
           </div>
         </div>
         <div class="chart" id="chart" role="img" aria-label="月ごとの金額"></div>
@@ -303,6 +307,20 @@ function api(action, payload, onOk, onFail) {
     .catch(onFail);
 }
 
+// 社名が長いときは、1行に収まるまで文字を小さくする（19px から 0.5px ずつ、12px まで）
+function fitCompany() {
+  var el = $('company');
+  el.style.fontSize = '';
+  var size = 19;
+  while (el.scrollWidth > el.clientWidth && size > 12) {
+    size -= 0.5;
+    el.style.fontSize = size + 'px';
+  }
+}
+window.addEventListener('resize', function () { if ($('company').textContent) fitCompany(); });
+// 文字の形（Web フォント）があとから届くと幅が変わるので、届いたら測り直す
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if ($('company').textContent) fitCompany(); });
+
 function load() {
   var tok = getToken();
   if (!tok) { show('login'); return; }
@@ -352,6 +370,7 @@ function render(D) {
   rendered = true;
   var F = D && D.forecast;
   $('company').textContent = (D && (D.shortName || D.companyName)) || '';
+  fitCompany();
   $('period').textContent = (D && D.periodLabel) || '';
   $('demo-tag').hidden = !(D && D.demo);
   if (D && D.demo) {
@@ -371,8 +390,8 @@ function render(D) {
   $('status').textContent = last + 'まで確定';
   $('mode-actual').textContent = last + 'まで（実績）';
 
-  // もうけカード：着地予測 ⇔ 締まった月までの実績
-  var mode = 'forecast';
+  // もうけカード：締まった月までの実績（開いたときはこちら） ⇔ 着地予測
+  var mode = 'actual';
   var ITEMS = [
     { key: 'sales', upIsGood: true },
     { key: 'cost', upIsGood: false },
@@ -416,9 +435,10 @@ function render(D) {
   $('mode-actual').addEventListener('click', function () { setMode('actual'); });
 
   // 12か月の棒グラフ（締まっていない月は前期の同じ月の数字＝予測、斜線）
-  var item = 'profit';
+  var item = 'sales'; // 開いたときは売上
   var pts = D.months.map(function (m) {
-    return { label: m.label, forecast: !m.closed, profit: m.closed ? m.pretax : m.prev_pretax, sales: m.closed ? m.sales : m.prev_sales };
+    return { label: m.label, forecast: !m.closed, profit: m.closed ? m.pretax : m.prev_pretax, sales: m.closed ? m.sales : m.prev_sales,
+      prevProfit: m.prev_pretax || 0, prevSales: m.prev_sales || 0 };
   });
   var sel = F.closedCount - 1;
   // 棒の色：予測はオレンジ。実績は 売上＝青、利益＝黒字は黒・赤字は赤
@@ -481,8 +501,12 @@ function render(D) {
     });
     var s = pts[sel];
     var name = item === 'sales' ? '売上' : '利益';
+    // 選んだ月の数字と、前期の同じ月の数字
     var left = document.createElement('span');
     left.textContent = s.label + (s.forecast ? '（予測）' : '') + ' の' + name;
+    var prevLine = document.createElement('small');
+    prevLine.textContent = '前期 ' + man(item === 'sales' ? s.prevSales : s.prevProfit) + '万円';
+    left.appendChild(prevLine);
     var right = document.createElement('b');
     right.textContent = man(s[item] || 0) + '万円';
     right.style.color = textColorFor(s[item] || 0, s.forecast);
