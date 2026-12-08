@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Navi CFO">
 <!-- 版番号。公開用の一式を作るとき（tools/build-site.js）に中身の印へ置きかわる。'dev' のときは版の確認をしない -->
-<script>window.LW_BUILD = 'be58cea6c475';</script>
+<script>window.LW_BUILD = '3577467f0749';</script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -41,7 +41,7 @@
     --bad-on-dark: #fb7185;
     --sales: #0ea5e9;       /* 売上の実績 */
     --sales-text: #0369a1;
-    --fc: #f59e0b;          /* 予測（前期の同じ月） */
+    --fc: #f59e0b;          /* 予測（計画、なければ前期の同じ月） */
     --fc-text: #b45309;
     --brand: #3d5a7a;       /* アプリ名「Navi CFO」：ロゴの文字に合わせた、くすんだ紺 */
     --font: "Inter", "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
@@ -438,10 +438,11 @@ function render(D) {
   $('mode-forecast').addEventListener('click', function () { setMode('forecast'); });
   $('mode-actual').addEventListener('click', function () { setMode('actual'); });
 
-  // 12か月の棒グラフ（締まっていない月は前期の同じ月の数字＝予測、斜線）
+  // 12か月の棒グラフ（締まっていない月は予測：計画があれば計画、なければ前期の同じ月の数字）
   var item = 'sales'; // 開いたときは売上
   var pts = D.months.map(function (m) {
-    return { label: m.label, forecast: !m.closed, profit: m.closed ? m.pretax : m.prev_pretax, sales: m.closed ? m.sales : m.prev_sales,
+    var fc = m.plan || { pretax: m.prev_pretax, sales: m.prev_sales };
+    return { label: m.label, forecast: !m.closed, profit: m.closed ? m.pretax : fc.pretax, sales: m.closed ? m.sales : fc.sales,
       prevProfit: m.prev_pretax || 0, prevSales: m.prev_sales || 0 };
   });
   var sel = F.closedCount - 1;
@@ -531,7 +532,7 @@ function render(D) {
     };
     if (item === 'profit') { add('var(--ink)', '黒字'); add('var(--bad)', '赤字'); }
     else add('var(--sales)', '売上');
-    add('var(--fc)', '予測（前期の同じ月）');
+    add('var(--fc)', F.basis === 'plan' ? '予測（計画）' : '予測（前期の同じ月）');
     var ln = document.createElement('span');
     var li = document.createElement('i'); li.className = 'line';
     ln.appendChild(li); ln.appendChild(document.createTextNode('前期'));
