@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Navi CFO">
 <!-- 版番号。公開用の一式を作るとき（tools/build-site.js）に中身の印へ置きかわる。'dev' のときは版の確認をしない -->
-<script>window.LW_BUILD = 'c33c9bffc065';</script>
+<script>window.LW_BUILD = 'aabe47378b55';</script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -90,7 +90,7 @@
   .delta { justify-self: start; margin: 0; font-size: 15px; font-weight: 800; padding: 6px 13px; border-radius: 999px; background: rgb(255 255 255 / .08); color: #e2e8f0; }
   .delta.good { background: rgb(16 185 129 / .16); color: var(--good-on-dark); }
   .delta.bad { background: rgb(244 63 94 / .16); color: var(--bad-on-dark); }
-  /* 損益計算書の順：売上 → 原価 → 粗利 → 経費 → 当期利益 */
+  /* 損益計算書の順：売上 → 原価 → 粗利 → 経費 → 税引前利益（法人税等を引く前。前期も同じ） */
   .rows { display: grid; background: rgb(30 41 59 / .6); border-radius: 18px; padding: 2px 14px; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 0; border-bottom: 1px solid rgb(255 255 255 / .07); }
   .row:last-child { border-bottom: 0; }
@@ -219,7 +219,7 @@
         <div class="profit">
           <div class="profit-row">
             <div>
-              <div class="hero-head"><span>当期利益</span><span class="tag" id="profit-tag"></span></div>
+              <div class="hero-head"><span>税引前利益</span><span class="tag" id="profit-tag"></span></div>
               <p class="row-p num" id="p-profit"></p>
             </div>
             <p class="big num" id="profit-big"><span class="n" id="profit"></span><span class="u">万円</span></p>
@@ -387,7 +387,7 @@ function render(D) {
   function drawHero() {
     var cur = mode === 'forecast' ? F.landing : F.actual;
     var prev = mode === 'forecast' ? F.prevFull : F.prevSame;
-    var p = cur.profit, pd = p - prev.profit;
+    var p = cur.pretax, pd = p - prev.pretax; // 利益は税引前で統一（法人税等は決算でまとめて入るので、期中と比べにくい）
     var pe = $('profit');
     pe.replaceChildren();
     if (p < 0) { var sg = document.createElement('span'); sg.className = 'sign'; sg.textContent = '▲'; pe.appendChild(sg); }
@@ -403,7 +403,7 @@ function render(D) {
     // 前期：着地予測なら前期1年間、実績なら前期の期首から同じ月までの累計
     ITEMS.concat([{ key: 'profit' }]).forEach(function (it) {
       if (it.key !== 'profit') $('v-' + it.key).textContent = man(cur[it.key]);
-      $('p-' + it.key).textContent = '前期 ' + man(prev[it.key]) + '万円';
+      $('p-' + it.key).textContent = '前期 ' + man(prev[it.key === 'profit' ? 'pretax' : it.key]) + '万円';
     });
   }
   function setMode(m) {
@@ -418,7 +418,7 @@ function render(D) {
   // 12か月の棒グラフ（締まっていない月は前期の同じ月の数字＝予測、斜線）
   var item = 'profit';
   var pts = D.months.map(function (m) {
-    return { label: m.label, forecast: !m.closed, profit: m.closed ? m.profit : m.prev_profit, sales: m.closed ? m.sales : m.prev_sales };
+    return { label: m.label, forecast: !m.closed, profit: m.closed ? m.pretax : m.prev_pretax, sales: m.closed ? m.sales : m.prev_sales };
   });
   var sel = F.closedCount - 1;
   // 棒の色：予測はオレンジ。実績は 売上＝青、利益＝黒字は黒・赤字は赤
