@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Navi CFO">
 <!-- 版番号。公開用の一式を作るとき（tools/build-site.js）に中身の印へ置きかわる。'dev' のときは版の確認をしない -->
-<script>window.LW_BUILD = '981c42aecd33';</script>
+<script>window.LW_BUILD = 'be58cea6c475';</script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -116,7 +116,7 @@
   .mini button[aria-pressed="true"] { background: var(--indigo); color: #fff; }
 
   /* 棒グラフ */
-  .chart { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 176px; }
+  .chart { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 176px; }
   .col { position: relative; display: grid; grid-template-rows: var(--pos) var(--neg); border: 0; padding: 0; background: none; cursor: pointer; border-radius: 10px; font: inherit; }
   .col.sel { background: var(--indigo-soft); }
   .col .up, .col .dn { position: relative; display: flex; justify-content: center; }
@@ -125,6 +125,10 @@
   .bar { width: 64%; max-width: 22px; min-height: 2px; border-radius: 6px 6px 2px 2px; }
   .dn .bar { border-radius: 2px 2px 6px 6px; }
   .val { position: absolute; left: 50%; transform: translateX(-50%); font-size: 9.5px; font-weight: 800; white-space: nowrap; }
+  .prev-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; } /* 前期の実績の折れ線（棒より控えめに） */
+  .prev-line polyline { fill: none; stroke: var(--faint); stroke-width: 1.5; stroke-linejoin: round; stroke-dasharray: 3 3; opacity: 0.75; }
+  .prev-line circle { fill: #fff; stroke: var(--faint); stroke-width: 1.2; opacity: 0.85; }
+  .legend i.line { width: 14px; height: 0; border-radius: 0; border-top: 1.5px dashed var(--faint); background: none !important; vertical-align: 3px; }
   .months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 6px; }
   .months span { text-align: center; font-size: 10.5px; font-weight: 700; color: var(--sub); line-height: 1.2; }
   .months span.sel { color: var(--text); }
@@ -453,7 +457,9 @@ function render(D) {
     return v < 0 ? 'var(--bad)' : 'var(--ink)';
   }
   function drawChart() {
-    var vals = pts.map(function (p) { return p[item] || 0; });
+    var prevKey = item === 'sales' ? 'prevSales' : 'prevProfit';
+    // 目盛りは今期の棒と前期の折れ線の両方が入るように
+    var vals = pts.map(function (p) { return p[item] || 0; }).concat(pts.map(function (p) { return p[prevKey] || 0; }));
     var maxPos = Math.max(0, Math.max.apply(null, vals));
     var maxNeg = Math.max(0, -Math.min.apply(null, vals));
     var span = (maxPos + maxNeg) || 1;
@@ -499,6 +505,8 @@ function render(D) {
       if (p.forecast) { var f = document.createElement('i'); f.textContent = '予測'; m.appendChild(f); }
       months.appendChild(m);
     });
+    drawPrevLine(chart, prevKey, maxPos, maxNeg);
+
     var s = pts[sel];
     var name = item === 'sales' ? '売上' : '利益';
     // 選んだ月の数字と、前期の同じ月の数字
@@ -524,7 +532,38 @@ function render(D) {
     if (item === 'profit') { add('var(--ink)', '黒字'); add('var(--bad)', '赤字'); }
     else add('var(--sales)', '売上');
     add('var(--fc)', '予測（前期の同じ月）');
+    var ln = document.createElement('span');
+    var li = document.createElement('i'); li.className = 'line';
+    ln.appendChild(li); ln.appendChild(document.createTextNode('前期'));
+    lg.appendChild(ln);
   }
+  // 前期の実績を、棒の上に控えめな点線の折れ線で重ねる（棒と同じ目盛り。位置は描いた棒の大きさから測る）
+  function drawPrevLine(chart, prevKey, maxPos, maxNeg) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'prev-line');
+    svg.setAttribute('aria-hidden', 'true');
+    var xy = [];
+    Array.prototype.forEach.call(chart.querySelectorAll('.col'), function (col, i) {
+      var up = col.querySelector('.up'), dn = col.querySelector('.dn');
+      var v = pts[i][prevKey] || 0;
+      var x = col.offsetLeft + col.offsetWidth / 2;
+      var y = v >= 0
+        ? up.offsetHeight * (1 - (maxPos ? v / maxPos : 0) * 0.84)
+        : up.offsetHeight + dn.offsetHeight * (maxNeg ? -v / maxNeg : 0) * 0.84;
+      xy.push([x, col.offsetTop + y]);
+    });
+    var line = document.createElementNS(NS, 'polyline');
+    line.setAttribute('points', xy.map(function (a) { return a[0].toFixed(1) + ',' + a[1].toFixed(1); }).join(' '));
+    svg.appendChild(line);
+    xy.forEach(function (a) {
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', a[0].toFixed(1)); c.setAttribute('cy', a[1].toFixed(1)); c.setAttribute('r', '2');
+      svg.appendChild(c);
+    });
+    chart.appendChild(svg);
+  }
+  window.addEventListener('resize', function () { if (pts.length) drawChart(); });
   document.querySelectorAll('.mini button').forEach(function (b) {
     b.addEventListener('click', function () {
       item = b.dataset.item;
